@@ -60,8 +60,8 @@ def fuse_frames(frames: list, fusion: str, align_scale: float = 1.0) -> np.ndarr
         C.ALIGN_DOWN, C.ALIGN_MAX_PX = old
 
 
-def isp(lin: np.ndarray, gain: float) -> Image.Image:
-    small = downsample(np.clip(lin * gain, 0, None))
+def isp(lin: np.ndarray, gain: float, long_side: int = LONG_SIDE) -> Image.Image:
+    small = downsample(np.clip(lin * gain, 0, None), long_side)
     out = linear_to_srgb(np.clip(small, 0.0, 1.0))
     return Image.fromarray(np.clip(np.rint(out * 255.0), 0, 255).astype(np.uint8))
 

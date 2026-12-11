@@ -224,3 +224,7 @@ Infra: image sharding + multi-node pool jobs (pool_multi.pbs); 2 gdev 4-GPU burs
 - CHAIR (analyze_captions.py): bursts cut hallucinated-object share and raise recall vs one 33 ms frame (LLaVA 16x16.6 ms,
   light 0.3: CHAIR_i .225 -> .167, recall .476 -> .615). One 266 ms frame is best when static and worst when moving.
 - Rescue 2 (restoration on fused bursts): grid `burstdae` (288 conditions) queued locally for LLaVA and Qwen-7B.
+- 2026-12-11 ASPIRE no longer usable (user). All its grid results were already pulled and verified, so nothing is lost. Remaining GPU
+  work is local only (shared RTX 4500): LLaVA DEV shards 12-15, burstdae x 3 models, real-data runs, latency/energy
+  benchmark (RTX 4500 only; no A100 numbers). vcd-pull stopped. Qwen-3B weights downloading locally.
+- Real-data labels stage 1 (scripts/journal/real/label_owl.py): OWLv2 scores on clean references, running on CPU.
