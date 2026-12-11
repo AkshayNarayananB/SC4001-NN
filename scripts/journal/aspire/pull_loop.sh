@@ -4,7 +4,8 @@
 cd "$(dirname "$0")/../../.."
 LOG=logs/journal/aspire_pull.log
 while true; do
-  if command ssh -o BatchMode=yes -o ConnectTimeout=20 aspire true 2>/dev/null; then
+  # -O check is local: without a live master, never send login attempts to NSCC
+  if command ssh -O check aspire 2>/dev/null && command ssh -o BatchMode=yes -o ConnectTimeout=20 aspire true 2>/dev/null; then
     bash scripts/journal/aspire/sync.sh pull 2>&1 | sed "s/^/$(date '+%F %T') /" >> $LOG
     q=$(command ssh -o BatchMode=yes aspire 'qstat -u akshayna 2>/dev/null | tail -n +6 | awk "{print \$10}" | sort | uniq -c | tr "\n" " "')
     echo "$(date '+%F %T') link ok; PBS states: ${q:-none}" >> $LOG

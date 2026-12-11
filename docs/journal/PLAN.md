@@ -204,3 +204,23 @@ Infra: image sharding + multi-node pool jobs (pool_multi.pbs); 2 gdev 4-GPU burs
 - 2026-11-26 ASPIRE: running pools (started before sync) ran old pool_worker code and failed the @capture tasks
   harmlessly (different claim ids). Submitted fresh pools g1 26371598, g2 26371599 so capture work starts when the old
   ones hit walltime. Local GPU runs LLaVA DEV capture shards 12-15 (removed from the ASPIRE list).
+
+**2026-12-11: full grid in, main result, controller killed**
+- Between 11-26 and 12-11 ASPIRE finished the whole grid (3 models x {DEV 500, TEST 500} x 1032 conditions, plus CHAIR
+  captions on 200 TEST images x 80 settings); row counts verified, no gaps. Missing only: LLaVA DEV shards 12-15 (local;
+  halted since 11-26 by a RAM blow-up, pool.imap buffered renders without limit, fixed with a bounded window).
+- MAIN RESULT (scripts/journal/analyze_budget.py; choices on DEV, scored on TEST, AUROC mean over 16 scenes, 60 ms per
+  pass ASSUMED for all models until the latency benchmark is run). Best fixed capture minus best compute fix at video-rate
+  exposure (DAE):
+  100 ms: LLaVA -.001 (n.s.), Qwen-7B -.046, Qwen-3B -.048 | 130 ms: -.007 / -.047 / -.051
+  200 ms: +.031 / +.005 (n.s.) / +.002 (n.s.)              | 330 ms: +.047 / +.036 / +.033
+  -> compute (restoration) wins under tight budgets, photons win from ~200 ms up; crossover is model dependent.
+  Scene-aware capture (exposure meter + IMU) over one fixed capture: +.016..+.032 from 130 ms up, all models.
+  Scene-aware choice over capture AND restoration adds +.014..+.046 at 100-200 ms for Qwen, +.001..+.014 for LLaVA.
+  VCD is dominated everywhere. Multi-view (6 sequential passes) does not fit any budget <= 330 ms.
+- VLM-confidence stopping: negative (11-26). Per-image controller (analyze_controller.py, LLaVA, given statistics of the
+  CLEAN image, so optimistic): -.0003..-.0006 AUROC vs per-scene choice, all CIs span 0. Best setting is a property of
+  the scene's light and motion, not of image content. Rescue 1 closed.
+- CHAIR (analyze_captions.py): bursts cut hallucinated-object share and raise recall vs one 33 ms frame (LLaVA 16x16.6 ms,
+  light 0.3: CHAIR_i .225 -> .167, recall .476 -> .615). One 266 ms frame is best when static and worst when moving.
+- Rescue 2 (restoration on fused bursts): grid `burstdae` (288 conditions) queued locally for LLaVA and Qwen-7B.

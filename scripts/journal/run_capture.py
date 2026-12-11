@@ -12,6 +12,7 @@ Resumable at image granularity (an image is listed in images.done only after all
 import argparse
 import json
 import zlib
+from collections import deque
 from itertools import product
 
 import torch
@@ -38,6 +39,8 @@ GRIDS = {
 GRIDS["capsel"] = dict(lights=(0.06, 0.15, 0.3, 0.6), speeds=(0.0, 0.1, 0.3, 0.6),
                        settings=[(8.3, 1, "single"), (33.3, 1, "single"), (266.4, 1, "single"),
                                  (16.6, 16, "aligned"), (33.3, 8, "aligned")])
+# restoration on top of bursts (photons AND compute): only the DAE output of each fused burst is scored
+GRIDS["burstdae"] = dict(lights=(0.06, 0.15, 0.3, 0.6), speeds=(0.0, 0.1, 0.3, 0.6), settings=None, burst_dae=True)
 GRIDS["full"] = dict(lights=(0.06, 0.15, 0.3, 0.6), speeds=(0.0, 0.1, 0.3, 0.6), settings=None, compute=True)
 
 
@@ -105,6 +108,17 @@ def _init(caps, extras):
     _CAPS, _EXTRAS = caps, extras
 
 
+def _bounded_imap(pool, items, window):
+    """Ordered imap with at most `window` renders in flight: pool.imap buffers without limit (~0.7 GB per image)."""
+    pending = deque()
+    for x in items:
+        pending.append(pool.apply_async(_render_worker, (x,)))
+        if len(pending) >= window:
+            yield pending.popleft().get()
+    while pending:
+        yield pending.popleft().get()
+
+
 VCD_STEP = 999
 
 
@@ -122,6 +136,10 @@ def main():
     a = ap.parse_args()
     caps = grid_conditions(GRIDS[a.grid])
     extras = compute_extras(caps) if GRIDS[a.grid].get("compute") and not a.caption else []
+    burst_dae = GRIDS[a.grid].get("burst_dae", False)
+    if burst_dae:
+        caps = [c for c in caps if c.n > 1 and (c.fusion == "aligned") == (c.speed > 0)]
+        extras = [(c.name, "dae") for c in caps]
     keys = unique_questions(a.limit_images)
     if a.nshards > 1:
         keys = [k for k in keys if zlib.crc32(k[0].encode()) % a.nshards == a.shard]
@@ -161,7 +179,7 @@ def main():
     ctx = mp.get_context("spawn")
     with open(rp, "a") as fr, open(out / "images.done", "a") as fd, \
             ctx.Pool(a.workers, initializer=_init, initargs=(caps, extras)) as pool:
-        for name, ims in tqdm(pool.imap(_render_worker, todo), total=len(todo), mininterval=60):
+        for name, ims in tqdm(_bounded_imap(pool, todo, a.workers + 1), total=len(todo), mininterval=60):
             names, texts = list(ims), by_img[name]
             if a.caption:
                 caps_ = vlm.caption([ims[c] for c in names], max_new_tokens=a.max_new_tokens, batch=a.batch)
@@ -175,7 +193,7 @@ def main():
                         ims[f"{b}__dae"] = make_view(ims[b], "dae")
                     elif v == "vcdneg":
                         ims[f"{b}__vcdneg"] = ims[b]
-                names = list(ims)
+                names = [f"{b}__{v}" for b, v in extras] if burst_dae else list(ims)
             tfs = [vcd_tf(name, c) if c.endswith("__vcdneg") else None for c in names]
             S = vlm.scores_shared_prefix([ims[c] for c in names], texts, a.batch, tfs)
             for i, c in enumerate(names):
